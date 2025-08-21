@@ -1,8 +1,12 @@
 const { validationResult } = require('express-validator');
-const User = require('../models/User');
-const { generateTokens, verifyRefreshToken } = require('../middleware/auth');
+const { TYPES } = require('../interfaces/types');
+const { inject } = require('inversify');
 
 class AuthController {
+  constructor(userService) {
+    this.userService = userService;
+  }
+
   // Register new user
   async register(req, res) {
     try {
@@ -17,42 +21,19 @@ class AuthController {
 
       const { name, email, password } = req.body;
 
-      // Check if user already exists
-      const existingUser = await User.findOne({ email });
-      if (existingUser) {
-        return res.status(409).json({
-          message: 'Usuário já existe com este email'
-        });
-      }
-
-      // Create new user
-      const user = new User({
-        name,
-        email,
-        password
-      });
-
-      await user.save();
-
-      // Generate tokens
-      const { accessToken, refreshToken } = generateTokens(user._id);
-      
-      // Save refresh token
-      await user.addRefreshToken(refreshToken);
+      // Use UserService instead of direct model access
+      const user = await this.userService.createUser({ name, email, password });
+      const tokens = await this.userService.generateTokens(user._id);
 
       res.status(201).json({
         message: 'Usuário criado com sucesso',
-        user: user.toJSON(),
-        tokens: {
-          accessToken,
-          refreshToken
-        }
+        user,
+        tokens
       });
     } catch (error) {
       console.error('Register error:', error);
       res.status(500).json({
-        message: 'Erro interno do servidor',
-        error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        message: error.message || 'Erro interno do servidor'
       });
     }
   }
@@ -60,7 +41,6 @@ class AuthController {
   // Login user
   async login(req, res) {
     try {
-      // Check validation errors
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
         return res.status(400).json({
@@ -71,49 +51,24 @@ class AuthController {
 
       const { email, password } = req.body;
 
-      // Find user by email
-      const user = await User.findOne({ email });
-      if (!user) {
-        return res.status(401).json({
-          message: 'Credenciais inválidas'
-        });
-      }
+      // Use UserService for authentication
+      const user = await this.userService.authenticateUser(email, password);
+      const tokens = await this.userService.generateTokens(user._id);
 
-      // Check if user is active
-      if (!user.isActive) {
-        return res.status(401).json({
-          message: 'Conta desativada. Entre em contato com o suporte.'
-        });
-      }
-
-      // Verify password
-      const isPasswordValid = await user.comparePassword(password);
-      if (!isPasswordValid) {
-        return res.status(401).json({
-          message: 'Credenciais inválidas'
-        });
-      }
-
-      // Generate tokens
-      const { accessToken, refreshToken } = generateTokens(user._id);
-      
-      // Save refresh token and update last login
-      await user.addRefreshToken(refreshToken);
-      await user.updateLastLogin();
+      // Remove sensitive data
+      const userResponse = user.toObject();
+      delete userResponse.password;
+      delete userResponse.refreshTokens;
 
       res.json({
         message: 'Login realizado com sucesso',
-        user: user.toJSON(),
-        tokens: {
-          accessToken,
-          refreshToken
-        }
+        user: userResponse,
+        tokens
       });
     } catch (error) {
       console.error('Login error:', error);
-      res.status(500).json({
-        message: 'Erro interno do servidor',
-        error: process.env.NODE_ENV === 'development' ? error.message : undefined
+      res.status(401).json({
+        message: error.message || 'Credenciais inválidas'
       });
     }
   }
@@ -124,59 +79,32 @@ class AuthController {
       const { refreshToken } = req.body;
 
       if (!refreshToken) {
-        return res.status(401).json({
+        return res.status(400).json({
           message: 'Refresh token é obrigatório'
         });
       }
 
-      // Verify refresh token
-      const decoded = verifyRefreshToken(refreshToken);
-      
-      // Find user and check if refresh token exists
-      const user = await User.findById(decoded.userId);
-      if (!user) {
-        return res.status(401).json({
-          message: 'Usuário não encontrado'
-        });
-      }
-
-      const tokenExists = user.refreshTokens.some(rt => rt.token === refreshToken);
-      if (!tokenExists) {
-        return res.status(401).json({
-          message: 'Refresh token inválido'
-        });
-      }
-
-      // Generate new tokens
-      const { accessToken, refreshToken: newRefreshToken } = generateTokens(user._id);
-      
-      // Remove old refresh token and add new one
-      await user.removeRefreshToken(refreshToken);
-      await user.addRefreshToken(newRefreshToken);
+      const tokens = await this.userService.refreshToken(refreshToken);
 
       res.json({
         message: 'Token renovado com sucesso',
-        tokens: {
-          accessToken,
-          refreshToken: newRefreshToken
-        }
+        tokens
       });
     } catch (error) {
       console.error('Refresh token error:', error);
       res.status(401).json({
-        message: 'Refresh token inválido ou expirado'
+        message: error.message || 'Refresh token inválido'
       });
     }
   }
 
-  // Logout user
+  // Logout user (revoke refresh token)
   async logout(req, res) {
     try {
       const { refreshToken } = req.body;
-      const user = req.user;
 
       if (refreshToken) {
-        await user.removeRefreshToken(refreshToken);
+        await this.userService.revokeToken(refreshToken);
       }
 
       res.json({
@@ -193,11 +121,11 @@ class AuthController {
   // Logout from all devices
   async logoutAll(req, res) {
     try {
-      const user = req.user;
-      await user.removeAllRefreshTokens();
+      const userId = req.user.userId;
+      await this.userService.revokeAllTokens(userId);
 
       res.json({
-        message: 'Logout realizado em todos os dispositivos'
+        message: 'Logout de todos os dispositivos realizado com sucesso'
       });
     } catch (error) {
       console.error('Logout all error:', error);
@@ -207,12 +135,20 @@ class AuthController {
     }
   }
 
-  // Get current user profile
+  // Get user profile
   async getProfile(req, res) {
     try {
-      const user = req.user;
+      const userId = req.user.userId;
+      const user = await this.userService.findUserById(userId);
+
+      if (!user) {
+        return res.status(404).json({
+          message: 'Usuário não encontrado'
+        });
+      }
+
       res.json({
-        user: user.toJSON()
+        user
       });
     } catch (error) {
       console.error('Get profile error:', error);
@@ -233,30 +169,27 @@ class AuthController {
         });
       }
 
-      const user = req.user;
-      const allowedUpdates = ['name', 'profile'];
-      const updates = {};
+      const userId = req.user.userId;
+      const updateData = req.body;
 
-      Object.keys(req.body).forEach(key => {
-        if (allowedUpdates.includes(key)) {
-          updates[key] = req.body[key];
-        }
-      });
-
-      Object.assign(user, updates);
-      await user.save();
+      const user = await this.userService.updateUser(userId, updateData);
 
       res.json({
         message: 'Perfil atualizado com sucesso',
-        user: user.toJSON()
+        user
       });
     } catch (error) {
       console.error('Update profile error:', error);
       res.status(500).json({
-        message: 'Erro interno do servidor'
+        message: error.message || 'Erro interno do servidor'
       });
     }
   }
 }
 
-module.exports = new AuthController();
+// Configurar injeção de dependência manualmente
+AuthController.prototype.constructor = function(userService) {
+  this.userService = userService;
+};
+
+module.exports = AuthController;

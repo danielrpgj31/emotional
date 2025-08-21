@@ -1,4 +1,8 @@
+// DEVE ser a primeira linha do server.js
+require('reflect-metadata');
+
 const express = require('express');
+const container = require('./src/config/container');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');

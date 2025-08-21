@@ -1,9 +1,15 @@
 const express = require('express');
 const { body } = require('express-validator');
-const authController = require('../controllers/authController');
+const container = require('../config/container');
+const { TYPES } = require('../interfaces/types');
+const AuthController = require('../controllers/authController');
 const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Criar instância do AuthController com DI
+const userService = container.get(TYPES.UserService);
+const authController = new AuthController(userService);
 
 // Validation rules
 const registerValidation = [
@@ -50,15 +56,15 @@ const updateProfileValidation = [
 ];
 
 // Public routes
-router.post('/register', registerValidation, authController.register);
-router.post('/login', loginValidation, authController.login);
-router.post('/refresh-token', authController.refreshToken);
+router.post('/register', registerValidation, (req, res) => authController.register(req, res));
+router.post('/login', loginValidation, (req, res) => authController.login(req, res));
+router.post('/refresh-token', (req, res) => authController.refreshToken(req, res));
 
 // Protected routes
 router.use(authenticateToken);
-router.post('/logout', authController.logout);
-router.post('/logout-all', authController.logoutAll);
-router.get('/profile', authController.getProfile);
-router.put('/profile', authController.updateProfile);
+router.post('/logout', (req, res) => authController.logout(req, res));
+router.post('/logout-all', (req, res) => authController.logoutAll(req, res));
+router.get('/profile', (req, res) => authController.getProfile(req, res));
+router.put('/profile', (req, res) => authController.updateProfile(req, res));
 
 module.exports = router;
