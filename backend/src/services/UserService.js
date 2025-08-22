@@ -15,15 +15,11 @@ class UserService extends IUserService {
         throw new Error('Usuário já existe com este email');
       }
 
-      // Hash da senha
-      const saltRounds = 12;
-      const hashedPassword = await bcrypt.hash(password, saltRounds);
-
-      // Criar usuário
+      // Criar usuário (senha será criptografada pelo middleware pre('save'))
       const user = new User({
         name,
         email,
-        password: hashedPassword
+        password // Remover a criptografia manual aqui
       });
 
       await user.save();
