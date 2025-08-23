@@ -80,13 +80,13 @@ const LoginScreen = ({ navigation }) => {
         <View style={styles.content}>
           {/* Header com logo */}
           <View style={styles.header}>
-            <Text style={styles.studioText}>Studio Shodwe Present</Text>
+            <Text style={styles.studioText}>Studio Triangulo</Text>
             <Image 
               source={require('../../assets/logo_login.png')} 
               style={styles.logo}
               resizeMode="contain"
             />
-            <Text style={styles.title}>"Mindful Moments, Your Pocket{"\n"}Companion to Wellness"</Text>
+            <Text style={styles.title}>Emotional</Text>
           </View>
 
           {/* Botões principais quando não está em modo de formulário */}
@@ -208,19 +208,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   studioText: {
-    fontSize: 16,
+    fontSize: 11,
     color: '#2E5266',
     fontWeight: '500',
     marginBottom: 20,
     textAlign: 'center',
   },
   logo: {
-    width: 280,
-    height: 280,
+    width: width * 0.6, // 60% da largura da tela
+    height: width * 0.6, // Mantém proporção quadrada
     marginVertical: 20,
   },
   title: {
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '600',
     color: '#2E5266',
     textAlign: 'center',
@@ -234,28 +234,28 @@ const styles = StyleSheet.create({
   },
   loginButton: {
     backgroundColor: '#7ECECA',
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: '#FFFFFF',
-    paddingVertical: 16,
+    paddingVertical: 11,
     borderRadius: 25,
-    marginBottom: 16,
+    marginBottom: 11,
     alignItems: 'center',
   },
   loginButtonText: {
     color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
   signUpButton: {
     backgroundColor: '#2E5266',
-    paddingVertical: 16,
+    paddingVertical: 11,
     borderRadius: 25,
     alignItems: 'center',
   },
   signUpButtonText: {
     color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
   form: {
     paddingHorizontal: 20,
